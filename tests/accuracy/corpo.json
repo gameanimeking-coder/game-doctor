@@ -64,6 +64,10 @@
   {
    "key": "Error | Broken links | Link is not closed with ]] on the same line | Reona House 7",
    "why": "Checked by hand: \"[[ [[Doggy on the Floor|...]]\" has a leftover \"[[\" in front; players see it as text."
+  },
+  {
+   "key": "Error | Code | <<set>> is missing \"to\" | Sleep Mansion",
+   "why": "<<set $binaf_event 2>> has no \"to\"; SugarCube reads it as broken JavaScript and shows an error box (found 2026-12-03, idea from SugarValidator)."
   }
  ],
  "known_false": []

@@ -65,7 +65,7 @@ def sugarcube():
                       '<img src="images/hero.png"><img src="images/castle.png"><img src="images/nothere.png">\n'
                       '<img src="images/cut.png"><img src="images/fake.png"><img src="images/photo.jpg">\n'
                       '<img src="C:\\Users\\dev\\game\\images\\hero.png">\n'
-                      '<div class="speach">hi</div>'),
+                      '<div class="speach">hi</div>\n[[Widgets]] <<set $gold to 1 $energy to 2>>'),
         ('Town', '', '<<if $gold = 5>>Rich<</if>>\n<<if $gold is 1 or 2>>x<</if>>\n'
                      '<<if $a and $b or $c>>y<</if>>\n<<set $energy - 20>>\n<<set $days==0>>\n'
                      '<<elesif $gold>>\n<<if $gold gt 1>>open\n'
@@ -93,7 +93,8 @@ def sugarcube():
         '"PLACEHOLDER" text shown to players', '"$mother-name" is read as', '$energyy is used but never set',
         '$Gold and $gold differ only in capital letters', 'Class "speach" does not match any style',
         'Passage "Empty" is empty', 'JavaScript|JavaScript brackets/quotes problem', '<<click>> is an old SugarCube macro',
-        'Passage "Lonely" is never linked',
+        'Passage "Lonely" is never linked', 'Warning|Broken links|Link goes to the widget passage "Widgets"',
+        'Error|Code|<<set>> is missing a comma',
     ])
 
 

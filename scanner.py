@@ -215,7 +215,7 @@ MACRO_TAG_RE = re.compile(r'<<[A-Za-z][\w-]*' + QUOTED_ARGS + '>>')
 # a "<" inside one means the quote ran on into the next tag)
 HTML_TAG_RE = re.compile(r'<[A-Za-z][\w-]*(?:\s(?:"[^"<]*"|\'[^\'<]*\'|[^"\'<>])*)?>')
 TAG_END_RE = re.compile(r'''<<[A-Za-z][\w-]*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[^>"'`]|>(?!>))*?>>''')   # quoted text may span lines
-UNFINISHED_RE = re.compile(r'(?:\b(?:is|isnot|eq|neq|gt|gte|lt|lte|and|or|not|to)|==|!=|<=|>=|<|>|&&|\|\||(?<![-+])[-+]|[*/%])\s*$')   # code cut off
+UNFINISHED_RE = re.compile(r'(?:\b(?:is|isnot|eq|neq|gt|gte|lt|lte|and|or|not|to)|=|<|>|&&|\|\||(?<![-+])[-+]|[*/%])\s*$')   # code cut off (= also ends ==, +=, <= ...)
 VERBATIM_RE = re.compile(r'"""(.*?)"""|<nowiki>(.*?)</nowiki>|\{\{\{(.*?)\}\}\}', re.S)
 
 
@@ -483,6 +483,7 @@ class Scanner:
         names_list = sorted(names)
         referenced = collections.Counter()
         dynamic_refs = 0
+        widget_pages = {p.name for p in self.passages if 'widget' in p.tags}
 
         def target_check(p, target, offset, how):
             nonlocal dynamic_refs
@@ -499,6 +500,13 @@ class Scanner:
             if t in names:
                 referenced[t] += 1
                 self.link_edges.append((p.name, t, offset, how))
+                if self.is_sugarcube and t in widget_pages and 'widget' not in p.tags:
+                    self.add(WARNING, 'Broken links', f'{how} goes to the widget passage "{_short(t, 80)}"', p, offset,
+                             snippet=self.snippet_at(p, offset),
+                             what=f'"{t}" only holds widget definitions (it has the tag "widget"). A player sent there sees '
+                                  'an empty page; SugarCube 2.37 and newer show an error instead, because the widgets would '
+                                  'be defined a second time.',
+                             fix='Point it at the scene that should be shown, or use the widget itself, e.g. <<mywidget>>.')
                 return
             near = _close(t, names_list, cutoff=0.82)
             if near and re.sub(r'\d+', '#', near) == re.sub(r'\d+', '#', t) and near.lower() != t.lower():
@@ -977,13 +985,16 @@ class Scanner:
                     self.add(ERROR, 'Code', '<<set>> with nothing to set', p, m.start(), snippet=snip,
                              what='The macro is empty and shows an error.', fix='Delete it or write e.g. <<set $x to 1>>.')
                     continue
+                bad = None
+                if '<<' not in body and not UNFINISHED_RE.search(body) and not _brackets_off(body):
+                    bad = _set_syntax_problem(body)
                 # a function call or an if (...) {...} can change things too: <<set if (x === 0) { showNotice(); }>>
                 if not re.search(r'\bto\b|(?<![=!<>])=(?!=)|\+=|-=|\*=|/=|%=|\+\+|--|\w\s*\(|\bdelete\b|\bif\b', body):
                     if re.search(r'==|\bis\b|\beq\b', body):
                         self.add(ERROR, 'Code', '<<set>> compares instead of setting', p, m.start(), snippet=snip,
                                  what='"is" / "==" compares values; inside <<set>> nothing is changed.',
                                  fix='Use "to" or "=", e.g. <<set $x to 5>>.')
-                    else:
+                    elif not bad:
                         self.add(WARNING, 'Code', '<<set>> does not change anything', p, m.start(), snippet=snip,
                                  what='There is no "to", "=", "+=", "++" etc. in this <<set>>, so no variable changes.',
                                  fix='Write what the variable should become, e.g. <<set $x to 5>> or <<set $x++>>.')
@@ -994,6 +1005,9 @@ class Scanner:
                 if '<<' not in body and _brackets_off(body):
                     self.add(ERROR, 'Code', 'Brackets do not match in <<set>>', p, m.start(), snippet=snip,
                              what='Every (, [ and { needs a partner. SugarCube shows an error.', fix='Add or remove brackets.')
+                if bad:
+                    self.add(ERROR, 'Code', f'<<set>> {bad[0]}', p, m.start(), snippet=snip,
+                             what=bad[1] + ' SugarCube shows an error instead of setting anything.', fix=bad[2])
             for m in re.finditer(r'<<(run|print|=|-)(?=[\s(])(' + QUOTED_ARGS + r')>>', t):
                 body = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', '""', m.group(2))
                 if '<<' not in body and _brackets_off(body):
@@ -1688,6 +1702,44 @@ def _brackets_off(code):
     if _top_level_ops(code)[1] != 0:
         return True
     return not re.search(r"""['"`]""", code.replace('""', '')) and bool(_js_bracket_problem(code))
+
+
+def _set_syntax_problem(body):
+    """Mistakes in <<set>> code (texts in quotes already blanked to "", brackets balanced) that stop the whole
+    macro: (title end, what, fix) or None. Only the top level is read; statements (if, for, functions) are skipped."""
+    if '`' in body or re.search(r'\b(?:if|else|for|while|do|switch|function|return)\b|=>|/\*|//', body):
+        return None
+    s = body
+    while True:   # brackets and what is inside them -> (x) [x] {x}
+        t = re.sub(r'\(([^()\[\]{}]*)\)', '(x)', s)
+        t = re.sub(r'\[([^()\[\]{}]*)\]', '[x]', t)
+        t = re.sub(r'\{([^()\[\]{}]*)\}', '{x}', t)
+        if t == s:
+            break
+        s = t
+    if re.search(r',\s*,', s):
+        return ('has two commas in a row', 'There is nothing between two commas.', 'Delete one of the commas.')
+    if re.match(r'\s*,', s) or re.search(r',\s*$', s):
+        return ('starts or ends with a comma', 'A comma separates two changes, but one side is empty.',
+                'Delete the comma at the start or end.')
+    gap = re.search(r'(?:(?<![\w.$])\d+(?:\.\d+)?\b|""|(?<![\w.])[$_][A-Za-z_][\w.]*|[)\]])[ \t]+(?:[$][A-Za-z_]|_[A-Za-z]|\d|"")', s)
+    if gap:
+        item = s[:gap.end()].rsplit(',', 1)[-1]   # the change the gap is in
+        if not re.search(r'\bto\b|=|\+\+|--', item):
+            return ('is missing "to"', 'A variable is followed by a value with nothing between them (e.g. "$x 2").',
+                    'Put "to" between them, e.g. <<set $x to 2>>.')
+        return ('is missing a comma', 'Two values stand side by side with nothing between them (e.g. "1 $d").',
+                'Put a comma between the changes, e.g. <<set $c to 1, $d to 2>>.')
+    for m in re.finditer(r'([-+*/%])([ \t]*)([*%])', s):
+        a, gap, b = m.groups()
+        if (m.start() and s[m.start() - 1] == a) or (a == b == '*' and not gap):
+            continue   # $x++ * 2, 2 ** 3
+        return ('has two math signs in a row', f'"{a}" is followed by "{b}" with no value between them.',
+                'Remove the extra sign or put the missing value back.')
+    if re.search(r'(?:\bto\b|(?<![=!<>+\-*/%])=)\s*[*%]', s):
+        return ('has a math sign with nothing before it', 'A "*" or "%" comes straight after "to" or "=".',
+                'Put the missing value back, e.g. <<set $x to $y * 2>>.')
+    return None
 
 
 def _js_bracket_problem(code):

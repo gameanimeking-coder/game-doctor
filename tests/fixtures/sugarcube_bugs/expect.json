@@ -31,7 +31,9 @@
   "Passage \"Empty\" is empty",
   "JavaScript|JavaScript brackets/quotes problem",
   "<<click>> is an old SugarCube macro",
-  "Passage \"Lonely\" is never linked"
+  "Passage \"Lonely\" is never linked",
+  "Warning|Broken links|Link goes to the widget passage \"Widgets\"",
+  "Error|Code|<<set>> is missing a comma"
  ],
  "must_not": [],
  "must_not_text": []

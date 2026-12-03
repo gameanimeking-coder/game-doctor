@@ -449,6 +449,11 @@ SC_TEMPLATES = [
     ('broken code in <<set>>', '<<set ${V} to [1,2>>', r'[Bb]rackets'),
     ('broken code in <<set>>', '<<set ${V} to {a:1>>', r'[Bb]rackets'),
     ('broken code in <<set>>', '<<set ${V} to 1 +>>', r'unfinished'),
+    ('broken code in <<set>>', '<<set ${V} to 1 ${V} to 2>>', r'missing a comma'),
+    ('broken code in <<set>>', '<<set ${V} to 1,, ${V} to 2>>', r'two commas'),
+    ('broken code in <<set>>', '<<set ${V} to 1, ${V} to 2,>>', r'ends with a comma'),
+    ('broken code in <<set>>', '<<set ${V} to 1 + * 2>>', r'two math signs'),
+    ('broken code in <<set>>', '<<set ${V} += >>', r'unfinished'),
     # SugarCube only
     ('SugarCube rules', '[[Go|]]', r'empty target'),
     ('SugarCube rules', '[[Go there', r'not closed with \]\]'),
